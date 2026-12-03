@@ -47,13 +47,13 @@ function makeCategoricalColor(categories) {
 }
 
 // For classed (stepped) layers: a value takes the colour of the first class
-// whose `max` it doesn't exceed. NaN/undefined returns null so the cell isn't
+// whose (exclusive) `max` it is below, so 5 falls in "5–15", not "< 5". NaN/undefined returns null so the cell isn't
 // drawn.
 function makeClassedColor(classes) {
   return (value) => {
     if (value == null || Number.isNaN(+value)) return null;
     const v = +value;
-    return classes.find((c) => v <= c.max)?.color ?? null;
+    return classes.find((c) => v < c.max)?.color ?? null;
   };
 }
 
@@ -229,6 +229,27 @@ for (const cfg of layerConfigs) {
   state.set(cfg.id, entry);
 }
 
+// gridviz's hover lookup stops at the topmost visible layer, even where that
+// layer has no cell (gaps in a sparse layer) or no value (a month with no data
+// in a multi-band layer) — hiding the tooltip of the layer drawn underneath.
+// Fall through to the next layer down instead.
+map.getCellFocusInfo = function (posGeo) {
+  const z = this.geoCanvas.view.z;
+  for (let i = this.layers.length - 1; i >= 0; i--) {
+    const layer = this.layers[i];
+    if (layer.visible && !layer.visible(z)) continue;
+    if (typeof layer.cellInfoHTML !== "function" || !layer.getDataset) continue;
+    const dsc = layer.getDataset(z);
+    if (!dsc) continue;
+    const cell = dsc.getCellFromPosition(posGeo, dsc.getViewCache());
+    if (!cell) continue;
+    const resolution = dsc.getResolution();
+    const html = layer.cellInfoHTML(cell, resolution);
+    if (html) return { cell, html, resolution };
+  }
+  return undefined;
+};
+
 map.layers = [basemap, ...Array.from(state.values()).map((s) => s.layer)];
 
 // Build the legend card for one layer. Continuous layers get a gradient bar
@@ -308,7 +329,8 @@ function bandSliderHTML(s) {
     <label class="band-slider">
       <span class="band-label">${bands[i].label}</span>
       <input type="range" min="0" max="${bands.length - 1}" step="1"
-             value="${i}" aria-label="${s.cfg.title}: period"/>
+             value="${i}" aria-label="${s.cfg.title}: period"
+             aria-valuetext="${bands[i].label}"/>
       <span class="band-axis">
         <span>${bands[0].label}</span><span>${bands.at(-1).label}</span>
       </span>
@@ -322,6 +344,10 @@ function wireBandSlider(s, legend) {
     const band = s.cfg.bands[+input.value];
     s.column = band.column;
     label.textContent = band.label;
+    input.setAttribute("aria-valuetext", band.label);
+    // The tooltip only refreshes on pointer move; drop it so it can't keep
+    // showing the previous period's value after a keyboard change.
+    map.tooltip.hide();
     map.redraw();
   });
 }

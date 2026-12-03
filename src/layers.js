@@ -117,8 +117,8 @@ export const layers = [
     id: "accessibility",
     title: "Travel time to a city",
     subtitle: "Minutes by car to the nearest town/city > 50,000 inhabitants — RIATE (GRANULAR, 2025)",
-    // Stepped classes: each value falls in the first class whose `max` it
-    // doesn't exceed. Breaks + colours follow RIATE's own viewer (5–120 min).
+    // Stepped classes: each value falls in the first class whose `max`
+    // (exclusive upper bound) it is below. Breaks + colours follow RIATE's own viewer (5–120 min).
     kind: "classed",
     resolutions: [
       { res: 10000, url: "data/accessibility/10000m/" },
@@ -138,7 +138,7 @@ export const layers = [
       { max: Infinity, label: "> 120 min",   color: "#800026" },
     ],
     valueSuffix: " min",
-    decimals: 0,
+    decimals: 1,
     unit: "Minutes by car",
     description:
       "Travel time by car from each populated 1 km cell to the nearest " +

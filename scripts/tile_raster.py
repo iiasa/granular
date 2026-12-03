@@ -1,7 +1,10 @@
 """Tile a single-band GeoTIFF into the gridviz tiled-grid format.
 
 Originally written for the landscape-attractiveness layer; now parameterized so
-any single-band raster can be tiled. Steps:
+any raster can be tiled. Band 1 is emitted as a single column (--column) by
+default; with --all-bands every band becomes its own column, named
+<column>01, <column>02, ... (e.g. m01..m12 for a 12-band monthly raster).
+Steps:
 
   1. (Optional) download the source GeoTIFF from Zenodo if no --source is given.
   2. Reproject/resample to EPSG:3035 (LAEA Europe) at each target resolution,
@@ -99,12 +102,14 @@ def reproject_to_3035(
     src_nodata: float,
     resampling: Resampling,
     src_crs: str | None,
+    bands: list[int],
 ) -> None:
     """Reproject + resample to EPSG:3035 at the requested cell size, snapped to a
     multiple-of-resolution origin so tiles align cleanly. When the source is
     already EPSG:3035 this degenerates to a pure resample (no datum change).
     Destination nodata is OUT_NODATA regardless of the source sentinel.
-    Every band of the source is reprojected (band i -> band i)."""
+    Only the source `bands` are reprojected, in order: output band i+1 holds
+    source band bands[i]."""
     with rasterio.open(src_path) as src:
         source_crs = src_crs or src.crs
         transform, width, height = calculate_default_transform(
@@ -134,6 +139,7 @@ def reproject_to_3035(
             # are rounded to integer-valued floats downstream, matching how the
             # other layers already store their values (parquet doubles).
             dtype="float32",
+            count=len(bands),
             nodata=OUT_NODATA,
             compress="deflate",
         )
@@ -144,10 +150,10 @@ def reproject_to_3035(
         profile["tiled"] = False
         dst_path.parent.mkdir(parents=True, exist_ok=True)
         with rasterio.open(dst_path, "w", **profile) as dst:
-            for band in range(1, src.count + 1):
+            for out_band, src_band in enumerate(bands, start=1):
                 reproject(
-                    source=rasterio.band(src, band),
-                    destination=rasterio.band(dst, band),
+                    source=rasterio.band(src, src_band),
+                    destination=rasterio.band(dst, out_band),
                     src_transform=src.transform,
                     src_crs=source_crs,
                     dst_transform=transform,
@@ -164,10 +170,10 @@ def tile_one_resolution(
     resolution_m: int,
     fmt: str,
     tile_size_cell: int,
-    columns: dict[str, int],
+    columns: list[str],
 ) -> None:
-    """Emit tiled grid files under out_root/<resolution>m/. `columns` maps each
-    emitted column name to the (1-based) band of the reprojected raster."""
+    """Emit tiled grid files under out_root/<resolution>m/. `columns` names
+    the reprojected raster's bands in order (column i <- band i+1)."""
     out_dir = out_root / f"{resolution_m}m"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -177,7 +183,7 @@ def tile_one_resolution(
             "band": band,
             "no_data_values": [OUT_NODATA],
         }
-        for name, band in columns.items()
+        for band, name in enumerate(columns, start=1)
     }
     gridtiler_raster.tiling_raster(
         rasters=rasters,
@@ -243,9 +249,11 @@ def main() -> int:
     if args.all_bands:
         with rasterio.open(src_tif) as src:
             count = src.count
-        columns = {f"{args.column}{b:02d}": b for b in range(1, count + 1)}
+        bands = list(range(1, count + 1))
+        columns = [f"{args.column}{b:02d}" for b in bands]
     else:
-        columns = {args.column: 1}
+        bands = [1]
+        columns = [args.column]
     print(f"[info] columns: {', '.join(columns)}")
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -253,7 +261,7 @@ def main() -> int:
             reproj = Path(tmp) / f"reprojected_{res}m.tif"
             print(f"\n=== {res}m ===")
             reproject_to_3035(src_tif, reproj, res, src_nodata, resampling,
-                              args.src_crs)
+                              args.src_crs, bands)
             tile_one_resolution(reproj, out_root, res, args.format,
                                 args.tile_size_cell, columns)
 

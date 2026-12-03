@@ -46,6 +46,16 @@ function makeCategoricalColor(categories) {
   };
 }
 
+// For classed (stepped) layers: a value takes the colour of the first class
+// whose `max` it doesn't exceed. Returns the class itself so the tooltip can
+// reuse its label; NaN/undefined returns null so the cell isn't drawn.
+function makeClassLookup(classes) {
+  return (value) => {
+    if (value == null || Number.isNaN(+value)) return null;
+    return classes.find((c) => +value <= c.max) ?? null;
+  };
+}
+
 // Embed mode: rendered inside an <iframe>. Accepts ?embed=1 to hide the sidebar.
 const params = new URLSearchParams(location.search);
 const isEmbed = params.get("embed") === "1";
@@ -165,13 +175,18 @@ const basemap = new BackgroundLayer({
 const state = new Map();
 for (const cfg of layerConfigs) {
   const isCategorical = cfg.kind === "categorical";
-  // Categorical layers use a fixed value->colour lookup; continuous layers use
-  // a clamped gradient ramp.
+  const classFor = cfg.kind === "classed" ? makeClassLookup(cfg.classes) : null;
+  // Categorical layers use a fixed value->colour lookup, classed layers a
+  // stepped one; continuous layers use a clamped gradient ramp.
   const colorFor = isCategorical
     ? makeCategoricalColor(cfg.categories)
-    : makeRamp(cfg.valueDomain, cfg.palette);
+    : classFor
+      ? (v) => classFor(v)?.color ?? null
+      : makeRamp(cfg.valueDomain, cfg.palette);
+  // `entry.column` is read on every draw so multi-band layers (cfg.bands) can
+  // switch which column is shown without rebuilding the layer.
   const style = new ShapeColorSizeStyle({
-    color: (cell) => colorFor(cell[cfg.column]),
+    color: (cell) => colorFor(cell[entry.column]),
   });
 
   // MultiResolutionDataset picks the right TiledGrid for the current zoom.
@@ -184,13 +199,25 @@ for (const cfg of layerConfigs) {
 
   // gridviz expects `visible` as a (zoom) => boolean predicate. We track the
   // user's toggle on our own state object and have the predicate read it.
-  const entry = { cfg, style, colorFor, enabled: cfg.defaultVisible !== false };
+  const entry = {
+    cfg, style, colorFor,
+    column: cfg.column,
+    enabled: cfg.defaultVisible !== false,
+  };
   entry.layer = new GridLayer(mrd, [style], {
     minPixelsPerCell: 2,
     visible: () => entry.enabled,
     cellInfoHTML: (cell) => {
-      const v = cell[cfg.column];
+      const v = cell[entry.column];
       if (v == null || Number.isNaN(+v)) return null;
+      const band = cfg.bands?.find((b) => b.column === entry.column);
+      const title = band
+        ? `<strong>${cfg.title}</strong> · ${band.label}`
+        : `<strong>${cfg.title}</strong>`;
+      if (classFor) {
+        const val = `${(+v).toFixed(cfg.decimals ?? 2)}${cfg.valueSuffix ?? ""}`;
+        return `${title}<br/>${val}`;
+      }
       if (isCategorical) {
         const cat = cfg.categories.find((c) => c.v === Math.round(+v));
         // showCode defaults to true: show "<code> — <label>". When false, lead
@@ -200,7 +227,7 @@ for (const cfg of layerConfigs) {
           : (+v).toFixed(0);
         return `<strong>${cfg.title}</strong><br/>${text}`;
       }
-      return `<strong>${cfg.title}</strong><br/>${(+v).toFixed(2)}`;
+      return `${title}<br/>${(+v).toFixed(cfg.decimals ?? 2)}${cfg.valueSuffix ?? ""}`;
     },
   });
   state.set(cfg.id, entry);
@@ -249,10 +276,25 @@ function buildLegendCard(s) {
     return legend;
   }
 
+  if (cfg.kind === "classed") {
+    const items = cfg.classes.map((c) => `
+      <li>
+        <span class="sw" style="background:${c.color}"></span>
+        <span class="lbl">${c.label}</span>
+      </li>`).join("");
+    legend.innerHTML = `
+      <div class="legend-title">${cfg.title}</div>
+      <div class="legend-sub">${cfg.unit ?? ""}</div>
+      <ul class="legend-classes no-code">${items}</ul>
+      ${desc}
+      ${meta}`;
+    return legend;
+  }
+
   // Continuous: gradient swatch + optional ordinal class anchors.
   const stops = cfg.palette.map((c, i) =>
     `${c} ${(i / (cfg.palette.length - 1) * 100).toFixed(0)}%`).join(",");
-  const [vmin, vmax] = cfg.valueDomain;
+  const [vmin, vmax] = cfg.axisLabels ?? cfg.valueDomain;
   const classTicks = (cfg.classes ?? []).map((cls) => `
       <li>
         <span class="sw" style="background:${s.colorFor(cls.v)}"></span>
@@ -267,9 +309,38 @@ function buildLegendCard(s) {
       <span>${vmin}</span><span>${vmax}</span>
     </div>
     ${classTicks ? `<ul class="legend-classes">${classTicks}</ul>` : ""}
+    ${cfg.bands ? bandSliderHTML(s) : ""}
     ${desc}
     ${meta}`;
+  if (cfg.bands) wireBandSlider(s, legend);
   return legend;
+}
+
+// Multi-band layers (cfg.bands, e.g. one column per month) get a slider in
+// their legend card that picks which band is drawn.
+function bandSliderHTML(s) {
+  const { bands } = s.cfg;
+  const i = bands.findIndex((b) => b.column === s.column);
+  return `
+    <label class="band-slider">
+      <span class="band-label">${bands[i].label}</span>
+      <input type="range" min="0" max="${bands.length - 1}" step="1"
+             value="${i}" aria-label="${s.cfg.title}: period"/>
+      <span class="band-axis">
+        <span>${bands[0].label}</span><span>${bands.at(-1).label}</span>
+      </span>
+    </label>`;
+}
+
+function wireBandSlider(s, legend) {
+  const input = legend.querySelector(".band-slider input");
+  const label = legend.querySelector(".band-label");
+  input.addEventListener("input", () => {
+    const band = s.cfg.bands[+input.value];
+    s.column = band.column;
+    label.textContent = band.label;
+    map.redraw();
+  });
 }
 
 // Sidebar UI — checkboxes to toggle each configured layer.

@@ -47,12 +47,13 @@ function makeCategoricalColor(categories) {
 }
 
 // For classed (stepped) layers: a value takes the colour of the first class
-// whose `max` it doesn't exceed. Returns the class itself so the tooltip can
-// reuse its label; NaN/undefined returns null so the cell isn't drawn.
-function makeClassLookup(classes) {
+// whose `max` it doesn't exceed. NaN/undefined returns null so the cell isn't
+// drawn.
+function makeClassedColor(classes) {
   return (value) => {
     if (value == null || Number.isNaN(+value)) return null;
-    return classes.find((c) => +value <= c.max) ?? null;
+    const v = +value;
+    return classes.find((c) => v <= c.max)?.color ?? null;
   };
 }
 
@@ -175,13 +176,12 @@ const basemap = new BackgroundLayer({
 const state = new Map();
 for (const cfg of layerConfigs) {
   const isCategorical = cfg.kind === "categorical";
-  const classFor = cfg.kind === "classed" ? makeClassLookup(cfg.classes) : null;
   // Categorical layers use a fixed value->colour lookup, classed layers a
   // stepped one; continuous layers use a clamped gradient ramp.
   const colorFor = isCategorical
     ? makeCategoricalColor(cfg.categories)
-    : classFor
-      ? (v) => classFor(v)?.color ?? null
+    : cfg.kind === "classed"
+      ? makeClassedColor(cfg.classes)
       : makeRamp(cfg.valueDomain, cfg.palette);
   // `entry.column` is read on every draw so multi-band layers (cfg.bands) can
   // switch which column is shown without rebuilding the layer.
@@ -214,10 +214,6 @@ for (const cfg of layerConfigs) {
       const title = band
         ? `<strong>${cfg.title}</strong> · ${band.label}`
         : `<strong>${cfg.title}</strong>`;
-      if (classFor) {
-        const val = `${(+v).toFixed(cfg.decimals ?? 2)}${cfg.valueSuffix ?? ""}`;
-        return `${title}<br/>${val}`;
-      }
       if (isCategorical) {
         const cat = cfg.categories.find((c) => c.v === Math.round(+v));
         // showCode defaults to true: show "<code> — <label>". When false, lead
@@ -254,38 +250,25 @@ function buildLegendCard(s) {
   const desc = cfg.description
     ? `<p class="legend-desc">${cfg.description}</p>` : "";
 
-  if (cfg.kind === "categorical") {
-    // showCode defaults to true; when false, omit the numeric class chip so the
+  // Categorical and classed layers both get a list of class swatches.
+  if (cfg.kind === "categorical" || cfg.kind === "classed") {
+    // showCode defaults to true; when false (and always for classed layers,
+    // whose classes are ranges, not codes), omit the numeric class chip so the
     // legend reads as swatch + short term only.
-    const items = cfg.categories.map((c) => `
+    const showCode = cfg.kind === "categorical" && cfg.showCode !== false;
+    const items = (cfg.categories ?? cfg.classes).map((c) => `
       <li>
         <span class="sw" style="background:${c.color}"></span>
-        ${cfg.showCode === false ? "" : `<span class="v">${c.v}</span>`}
+        ${showCode ? `<span class="v">${c.v}</span>` : ""}
         <span class="lbl">${c.label}</span>
       </li>`).join("");
     // Without code chips the rows are swatch + label only, so drop the middle
     // grid column (see .legend-classes.no-code in style.css).
-    const listClass = cfg.showCode === false
-      ? "legend-classes no-code" : "legend-classes";
+    const listClass = showCode ? "legend-classes" : "legend-classes no-code";
     legend.innerHTML = `
       <div class="legend-title">${cfg.title}</div>
       <div class="legend-sub">${cfg.unit ?? ""}</div>
       <ul class="${listClass}">${items}</ul>
-      ${desc}
-      ${meta}`;
-    return legend;
-  }
-
-  if (cfg.kind === "classed") {
-    const items = cfg.classes.map((c) => `
-      <li>
-        <span class="sw" style="background:${c.color}"></span>
-        <span class="lbl">${c.label}</span>
-      </li>`).join("");
-    legend.innerHTML = `
-      <div class="legend-title">${cfg.title}</div>
-      <div class="legend-sub">${cfg.unit ?? ""}</div>
-      <ul class="legend-classes no-code">${items}</ul>
       ${desc}
       ${meta}`;
     return legend;

@@ -46,14 +46,14 @@ function makeCategoricalColor(categories) {
   };
 }
 
-// For classed (stepped) layers: a value takes the colour of the first class
-// whose (exclusive) `max` it is below, so 5 falls in "5–15", not "< 5". NaN/undefined returns null so the cell isn't
-// drawn.
-function makeClassedColor(classes) {
+// For classed (stepped) layers: a value takes the colour of the first step
+// whose (exclusive) `max` it is below, so 5 falls in "5–15", not "< 5".
+// NaN/undefined returns null so the cell isn't drawn.
+function makeClassedColor(steps) {
   return (value) => {
     if (value == null || Number.isNaN(+value)) return null;
     const v = +value;
-    return classes.find((c) => v < c.max)?.color ?? null;
+    return steps.find((c) => v < c.max)?.color ?? null;
   };
 }
 
@@ -181,7 +181,7 @@ for (const cfg of layerConfigs) {
   const colorFor = isCategorical
     ? makeCategoricalColor(cfg.categories)
     : cfg.kind === "classed"
-      ? makeClassedColor(cfg.classes)
+      ? makeClassedColor(cfg.steps)
       : makeRamp(cfg.valueDomain, cfg.palette);
   // `entry.column` is read on every draw so multi-band layers (cfg.bands) can
   // switch which column is shown without rebuilding the layer.
@@ -277,7 +277,7 @@ function buildLegendCard(s) {
     // whose classes are ranges, not codes), omit the numeric class chip so the
     // legend reads as swatch + short term only.
     const showCode = cfg.kind === "categorical" && cfg.showCode !== false;
-    const items = (cfg.categories ?? cfg.classes).map((c) => `
+    const items = (cfg.categories ?? cfg.steps).map((c) => `
       <li>
         <span class="sw" style="background:${c.color}"></span>
         ${showCode ? `<span class="v">${c.v}</span>` : ""}

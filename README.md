@@ -80,9 +80,11 @@ committed so GitHub Pages can serve it directly from the branch.
    Optional keys:
    - `kind: "categorical"` + `categories: [{ v, label, color }]` — one colour
      per integer class value (`showCode: false` hides the numeric chip).
-   - `kind: "classed"` + `classes: [{ max, label, color }]` — stepped
-     colours for a continuous value; a value takes the first class whose
+   - `kind: "classed"` + `steps: [{ max, label, color }]` — stepped
+     colours for a continuous value; a value takes the first step whose
      `max` (exclusive) it is below, so end with `max: Infinity`.
+   - `classes: [{ v, label }]` — on a plain (gradient) layer, ordinal anchors
+     listed under the gradient bar.
    - `bands: [{ column, label }]` — multi-column layers (e.g. one per month);
      the legend card gets a slider that switches which column is drawn.
      `column` must be one of the `bands`. Tile them with

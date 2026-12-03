@@ -135,3 +135,10 @@ footer { margin-top: auto; }
 }
 .gridviz-tooltip strong { font-weight: 800; }
 
+/* Period slider for multi-band layers (e.g. one column per month). */
+.band-slider { display: flex; flex-direction: column; gap: 2px; font-size: 11px; }
+.band-slider .band-label { font-weight: 600; color: var(--text); }
+.band-slider input { width: 100%; accent-color: var(--accent); margin: 2px 0; }
+.band-slider .band-axis {
+  display: flex; justify-content: space-between; color: var(--muted);
+}

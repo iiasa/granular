@@ -113,4 +113,77 @@ export const layers = [
     },
     defaultVisible: true,
   },
+  {
+    id: "accessibility",
+    title: "Travel time to a city",
+    subtitle: "Minutes by car to the nearest town/city > 50,000 inhabitants — RIATE (GRANULAR, 2025)",
+    // Stepped classes: each value falls in the first step whose `max`
+    // (exclusive upper bound) it is below. Breaks + colours follow RIATE's own viewer (5–120 min).
+    kind: "classed",
+    resolutions: [
+      { res: 10000, url: "data/accessibility/10000m/" },
+      { res: 5000,  url: "data/accessibility/5000m/" },
+      { res: 2000,  url: "data/accessibility/2000m/" },
+      { res: 1000,  url: "data/accessibility/1000m/" },
+    ],
+    column: "minutes",
+    steps: [
+      { max: 5,        label: "< 5 min",     color: "#ffffcc" },
+      { max: 15,       label: "5–15 min",    color: "#fff0a0" },
+      { max: 30,       label: "15–30 min",   color: "#fed976" },
+      { max: 45,       label: "30–45 min",   color: "#feb24c" },
+      { max: 60,       label: "45–60 min",   color: "#fd8d3c" },
+      { max: 90,       label: "60–90 min",   color: "#f03b20" },
+      { max: 120,      label: "90–120 min",  color: "#c4161c" },
+      { max: Infinity, label: "≥ 120 min",   color: "#800026" },
+    ],
+    valueSuffix: " min",
+    decimals: 1,
+    unit: "Minutes by car",
+    description:
+      "Travel time by car from each populated 1 km cell to the nearest " +
+      "town/city with more than 50,000 inhabitants. Only cells within 100 km " +
+      "of such a town are computed; beyond that the town is considered " +
+      "inaccessible for basic services (no data).",
+    resolutionLabel: "1 km cells · pyramid to 10 km",
+    source: {
+      label: "RIATE — GRANULAR (Zenodo 17136149)",
+      href: "https://zenodo.org/records/17136149",
+    },
+    defaultVisible: false,
+  },
+  {
+    id: "mobility",
+    title: "Monthly mobility 2025",
+    subtitle: "Daytime inbound mobility to the GRANULAR study areas (GRANULAR, 2025)",
+    resolutions: [
+      { res: 10000, url: "data/mobility/10000m/" },
+      { res: 5000,  url: "data/mobility/5000m/" },
+    ],
+    // One column per month; the legend card gets a month slider that switches
+    // which one is drawn. `column` is the initially shown band.
+    bands: [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ].map((label, i) => ({
+      column: `m${String(i + 1).padStart(2, "0")}`,
+      label: `${label} 2025`,
+    })),
+    column: "m01",
+    valueDomain: [0, 100],
+    // Sequential low -> high: pale yellow-green -> deep blue (YlGnBu).
+    palette: ["#ffffd9", "#c7e9b4", "#7fcdbb", "#41b6c4", "#1d91c0", "#225ea8", "#0c2c84"],
+    unit: "Relative mobility (low – high)",
+    axisLabels: ["Low", "High"],
+    description:
+      "Monthly daytime inbound mobility connections to the GRANULAR study " +
+      "areas in 2025, scaled to a relative index. Weekly data and further " +
+      "details are on Zenodo.",
+    resolutionLabel: "~5 km cells · pyramid to 10 km",
+    source: {
+      label: "GRANULAR (Zenodo 23198203)",
+      href: "https://zenodo.org/records/23198203",
+    },
+    defaultVisible: false,
+  },
 ];

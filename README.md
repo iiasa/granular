@@ -77,6 +77,23 @@ committed so GitHub Pages can serve it directly from the branch.
    }
    ```
 
+   Optional keys:
+   - `kind: "categorical"` + `categories: [{ v, label, color }]` — one colour
+     per integer class value (`showCode: false` hides the numeric chip).
+   - `kind: "classed"` + `steps: [{ max, label, color }]` — stepped
+     colours for a continuous value; a value takes the first step whose
+     `max` (exclusive) it is below, so end with `max: Infinity`.
+   - `classes: [{ v, label }]` — on a plain (gradient) layer, ordinal anchors
+     listed under the gradient bar.
+   - `bands: [{ column, label }]` — multi-column layers (e.g. one per month);
+     the legend card gets a slider that switches which column is drawn.
+     `column` must be one of the `bands`. Tile them with
+     `scripts/tile_raster.py --all-bands`, which emits `<column>01`, `<column>02`, ….
+   - `axisLabels: ["Low", "High"]` — replace the numeric ends of a gradient.
+   - `valueSuffix`, `decimals` — tooltip number formatting (default 2 decimals).
+   - `description`, `resolutionLabel`, `source: { label, href }`,
+     `defaultVisible` — legend text and initial state.
+
 The sidebar toggle and legend wire up automatically. The `url` is relative
 to the document — Vite serves `public/` at the site root, so
 `data/my_layer/5000m/` resolves correctly in both dev and the GH Pages build.

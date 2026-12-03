@@ -1,7 +1,10 @@
 """Tile a single-band GeoTIFF into the gridviz tiled-grid format.
 
 Originally written for the landscape-attractiveness layer; now parameterized so
-any single-band raster can be tiled. Steps:
+any raster can be tiled. Band 1 is emitted as a single column (--column) by
+default; with --all-bands every band becomes its own column, named
+<column>01, <column>02, ... (e.g. m01..m12 for a 12-band monthly raster).
+Steps:
 
   1. (Optional) download the source GeoTIFF from Zenodo if no --source is given.
   2. Reproject/resample to EPSG:3035 (LAEA Europe) at each target resolution,
@@ -22,6 +25,13 @@ Examples:
         --resolutions 1000 2000 5000 10000 \
         --column hemeroby --resampling mode --src-nodata auto \
         --out public/data/hemeroby
+
+    # Monthly mobility (12-band WGS84 raster, one column per month m01..m12):
+    python scripts/tile_raster.py \
+        --source GRANULAR_ASM_2025_inbound_europe_linear.tif \
+        --resolutions 5000 10000 --all-bands \
+        --column m --src-nodata auto \
+        --out public/data/mobility
 """
 
 from __future__ import annotations
@@ -92,11 +102,14 @@ def reproject_to_3035(
     src_nodata: float,
     resampling: Resampling,
     src_crs: str | None,
+    bands: list[int],
 ) -> None:
     """Reproject + resample to EPSG:3035 at the requested cell size, snapped to a
     multiple-of-resolution origin so tiles align cleanly. When the source is
     already EPSG:3035 this degenerates to a pure resample (no datum change).
-    Destination nodata is OUT_NODATA regardless of the source sentinel."""
+    Destination nodata is OUT_NODATA regardless of the source sentinel.
+    Only the source `bands` are reprojected, in order: output band i+1 holds
+    source band bands[i]."""
     with rasterio.open(src_path) as src:
         source_crs = src_crs or src.crs
         transform, width, height = calculate_default_transform(
@@ -126,6 +139,7 @@ def reproject_to_3035(
             # are rounded to integer-valued floats downstream, matching how the
             # other layers already store their values (parquet doubles).
             dtype="float32",
+            count=len(bands),
             nodata=OUT_NODATA,
             compress="deflate",
         )
@@ -136,17 +150,18 @@ def reproject_to_3035(
         profile["tiled"] = False
         dst_path.parent.mkdir(parents=True, exist_ok=True)
         with rasterio.open(dst_path, "w", **profile) as dst:
-            reproject(
-                source=rasterio.band(src, 1),
-                destination=rasterio.band(dst, 1),
-                src_transform=src.transform,
-                src_crs=source_crs,
-                dst_transform=transform,
-                dst_crs=TARGET_CRS,
-                src_nodata=src_nodata,
-                dst_nodata=OUT_NODATA,
-                resampling=resampling,
-            )
+            for out_band, src_band in enumerate(bands, start=1):
+                reproject(
+                    source=rasterio.band(src, src_band),
+                    destination=rasterio.band(dst, out_band),
+                    src_transform=src.transform,
+                    src_crs=source_crs,
+                    dst_transform=transform,
+                    dst_crs=TARGET_CRS,
+                    src_nodata=src_nodata,
+                    dst_nodata=OUT_NODATA,
+                    resampling=resampling,
+                )
 
 
 def tile_one_resolution(
@@ -155,18 +170,20 @@ def tile_one_resolution(
     resolution_m: int,
     fmt: str,
     tile_size_cell: int,
-    column: str,
+    columns: list[str],
 ) -> None:
-    """Emit tiled grid files under out_root/<resolution>m/."""
+    """Emit tiled grid files under out_root/<resolution>m/. `columns` names
+    the reprojected raster's bands in order (column i <- band i+1)."""
     out_dir = out_root / f"{resolution_m}m"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     rasters = {
-        column: {
+        name: {
             "file": str(reprojected_tif),
-            "band": 1,
+            "band": band,
             "no_data_values": [OUT_NODATA],
         }
+        for band, name in enumerate(columns, start=1)
     }
     gridtiler_raster.tiling_raster(
         rasters=rasters,
@@ -193,7 +210,12 @@ def main() -> int:
     ap.add_argument("--source", default=None,
                     help="Local source .tif (skip the Zenodo download).")
     ap.add_argument("--column", default="attr",
-                    help="Column name emitted in the tiles.")
+                    help="Column name emitted in the tiles (with --all-bands: "
+                         "prefix, suffixed with the zero-padded band number).")
+    ap.add_argument("--all-bands", action="store_true",
+                    help="Tile every band of a multi-band source, one column "
+                         "per band (<column>01, <column>02, ...). Default: "
+                         "band 1 only.")
     ap.add_argument("--resampling", choices=list(RESAMPLING), default="average",
                     help="Resampling for reprojection and downsampling.")
     ap.add_argument("--src-nodata", type=_parse_src_nodata, default=-99.0,
@@ -224,14 +246,24 @@ def main() -> int:
 
     resampling = RESAMPLING[args.resampling]
 
+    if args.all_bands:
+        with rasterio.open(src_tif) as src:
+            count = src.count
+        bands = list(range(1, count + 1))
+        columns = [f"{args.column}{b:02d}" for b in bands]
+    else:
+        bands = [1]
+        columns = [args.column]
+    print(f"[info] columns: {', '.join(columns)}")
+
     with tempfile.TemporaryDirectory() as tmp:
         for res in args.resolutions:
             reproj = Path(tmp) / f"reprojected_{res}m.tif"
             print(f"\n=== {res}m ===")
             reproject_to_3035(src_tif, reproj, res, src_nodata, resampling,
-                              args.src_crs)
+                              args.src_crs, bands)
             tile_one_resolution(reproj, out_root, res, args.format,
-                                args.tile_size_cell, args.column)
+                                args.tile_size_cell, columns)
 
     print("\nDone. Add each resolution directory as a TiledGrid in src/layers.js.")
     return 0

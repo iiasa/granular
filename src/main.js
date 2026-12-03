@@ -46,6 +46,17 @@ function makeCategoricalColor(categories) {
   };
 }
 
+// For classed (stepped) layers: a value takes the colour of the first step
+// whose (exclusive) `max` it is below, so 5 falls in "5–15", not "< 5".
+// NaN/undefined returns null so the cell isn't drawn.
+function makeClassedColor(steps) {
+  return (value) => {
+    if (value == null || Number.isNaN(+value)) return null;
+    const v = +value;
+    return steps.find((c) => v < c.max)?.color ?? null;
+  };
+}
+
 // Embed mode: rendered inside an <iframe>. Accepts ?embed=1 to hide the sidebar.
 const params = new URLSearchParams(location.search);
 const isEmbed = params.get("embed") === "1";
@@ -165,13 +176,17 @@ const basemap = new BackgroundLayer({
 const state = new Map();
 for (const cfg of layerConfigs) {
   const isCategorical = cfg.kind === "categorical";
-  // Categorical layers use a fixed value->colour lookup; continuous layers use
-  // a clamped gradient ramp.
+  // Categorical layers use a fixed value->colour lookup, classed layers a
+  // stepped one; continuous layers use a clamped gradient ramp.
   const colorFor = isCategorical
     ? makeCategoricalColor(cfg.categories)
-    : makeRamp(cfg.valueDomain, cfg.palette);
+    : cfg.kind === "classed"
+      ? makeClassedColor(cfg.steps)
+      : makeRamp(cfg.valueDomain, cfg.palette);
+  // `entry.column` is read on every draw so multi-band layers (cfg.bands) can
+  // switch which column is shown without rebuilding the layer.
   const style = new ShapeColorSizeStyle({
-    color: (cell) => colorFor(cell[cfg.column]),
+    color: (cell) => colorFor(cell[entry.column]),
   });
 
   // MultiResolutionDataset picks the right TiledGrid for the current zoom.
@@ -184,13 +199,21 @@ for (const cfg of layerConfigs) {
 
   // gridviz expects `visible` as a (zoom) => boolean predicate. We track the
   // user's toggle on our own state object and have the predicate read it.
-  const entry = { cfg, style, colorFor, enabled: cfg.defaultVisible !== false };
+  const entry = {
+    cfg, style, colorFor,
+    column: cfg.column,
+    enabled: cfg.defaultVisible !== false,
+  };
   entry.layer = new GridLayer(mrd, [style], {
     minPixelsPerCell: 2,
     visible: () => entry.enabled,
     cellInfoHTML: (cell) => {
-      const v = cell[cfg.column];
+      const v = cell[entry.column];
       if (v == null || Number.isNaN(+v)) return null;
+      const band = cfg.bands?.find((b) => b.column === entry.column);
+      const title = band
+        ? `<strong>${cfg.title}</strong> · ${band.label}`
+        : `<strong>${cfg.title}</strong>`;
       if (isCategorical) {
         const cat = cfg.categories.find((c) => c.v === Math.round(+v));
         // showCode defaults to true: show "<code> — <label>". When false, lead
@@ -200,11 +223,32 @@ for (const cfg of layerConfigs) {
           : (+v).toFixed(0);
         return `<strong>${cfg.title}</strong><br/>${text}`;
       }
-      return `<strong>${cfg.title}</strong><br/>${(+v).toFixed(2)}`;
+      return `${title}<br/>${(+v).toFixed(cfg.decimals ?? 2)}${cfg.valueSuffix ?? ""}`;
     },
   });
   state.set(cfg.id, entry);
 }
+
+// gridviz's hover lookup stops at the topmost visible layer, even where that
+// layer has no cell (gaps in a sparse layer) or no value (a month with no data
+// in a multi-band layer) — hiding the tooltip of the layer drawn underneath.
+// Fall through to the next layer down instead.
+map.getCellFocusInfo = function (posGeo) {
+  const z = this.geoCanvas.view.z;
+  for (let i = this.layers.length - 1; i >= 0; i--) {
+    const layer = this.layers[i];
+    if (layer.visible && !layer.visible(z)) continue;
+    if (typeof layer.cellInfoHTML !== "function" || !layer.getDataset) continue;
+    const dsc = layer.getDataset(z);
+    if (!dsc) continue;
+    const cell = dsc.getCellFromPosition(posGeo, dsc.getViewCache());
+    if (!cell) continue;
+    const resolution = dsc.getResolution();
+    const html = layer.cellInfoHTML(cell, resolution);
+    if (html) return { cell, html, resolution };
+  }
+  return undefined;
+};
 
 map.layers = [basemap, ...Array.from(state.values()).map((s) => s.layer)];
 
@@ -227,19 +271,21 @@ function buildLegendCard(s) {
   const desc = cfg.description
     ? `<p class="legend-desc">${cfg.description}</p>` : "";
 
-  if (cfg.kind === "categorical") {
-    // showCode defaults to true; when false, omit the numeric class chip so the
+  // Categorical and classed layers both get a list of class swatches.
+  if (cfg.kind === "categorical" || cfg.kind === "classed") {
+    // showCode defaults to true; when false (and always for classed layers,
+    // whose classes are ranges, not codes), omit the numeric class chip so the
     // legend reads as swatch + short term only.
-    const items = cfg.categories.map((c) => `
+    const showCode = cfg.kind === "categorical" && cfg.showCode !== false;
+    const items = (cfg.categories ?? cfg.steps).map((c) => `
       <li>
         <span class="sw" style="background:${c.color}"></span>
-        ${cfg.showCode === false ? "" : `<span class="v">${c.v}</span>`}
+        ${showCode ? `<span class="v">${c.v}</span>` : ""}
         <span class="lbl">${c.label}</span>
       </li>`).join("");
     // Without code chips the rows are swatch + label only, so drop the middle
     // grid column (see .legend-classes.no-code in style.css).
-    const listClass = cfg.showCode === false
-      ? "legend-classes no-code" : "legend-classes";
+    const listClass = showCode ? "legend-classes" : "legend-classes no-code";
     legend.innerHTML = `
       <div class="legend-title">${cfg.title}</div>
       <div class="legend-sub">${cfg.unit ?? ""}</div>
@@ -252,7 +298,7 @@ function buildLegendCard(s) {
   // Continuous: gradient swatch + optional ordinal class anchors.
   const stops = cfg.palette.map((c, i) =>
     `${c} ${(i / (cfg.palette.length - 1) * 100).toFixed(0)}%`).join(",");
-  const [vmin, vmax] = cfg.valueDomain;
+  const [vmin, vmax] = cfg.axisLabels ?? cfg.valueDomain;
   const classTicks = (cfg.classes ?? []).map((cls) => `
       <li>
         <span class="sw" style="background:${s.colorFor(cls.v)}"></span>
@@ -267,9 +313,43 @@ function buildLegendCard(s) {
       <span>${vmin}</span><span>${vmax}</span>
     </div>
     ${classTicks ? `<ul class="legend-classes">${classTicks}</ul>` : ""}
+    ${cfg.bands ? bandSliderHTML(s) : ""}
     ${desc}
     ${meta}`;
+  if (cfg.bands) wireBandSlider(s, legend);
   return legend;
+}
+
+// Multi-band layers (cfg.bands, e.g. one column per month) get a slider in
+// their legend card that picks which band is drawn.
+function bandSliderHTML(s) {
+  const { bands } = s.cfg;
+  const i = bands.findIndex((b) => b.column === s.column);
+  return `
+    <label class="band-slider">
+      <span class="band-label">${bands[i].label}</span>
+      <input type="range" min="0" max="${bands.length - 1}" step="1"
+             value="${i}" aria-label="${s.cfg.title}: period"
+             aria-valuetext="${bands[i].label}"/>
+      <span class="band-axis">
+        <span>${bands[0].label}</span><span>${bands.at(-1).label}</span>
+      </span>
+    </label>`;
+}
+
+function wireBandSlider(s, legend) {
+  const input = legend.querySelector(".band-slider input");
+  const label = legend.querySelector(".band-label");
+  input.addEventListener("input", () => {
+    const band = s.cfg.bands[+input.value];
+    s.column = band.column;
+    label.textContent = band.label;
+    input.setAttribute("aria-valuetext", band.label);
+    // The tooltip only refreshes on pointer move; drop it so it can't keep
+    // showing the previous period's value after a keyboard change.
+    map.tooltip.hide();
+    map.redraw();
+  });
 }
 
 // Sidebar UI — checkboxes to toggle each configured layer.

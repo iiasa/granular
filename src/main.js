@@ -172,6 +172,9 @@ const basemap = new BackgroundLayer({
   origin: [0, 6000000],
 });
 
+const escapeHTML = (t) => String(t).replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
 // Build a GridLayer per configured layer.
 const state = new Map();
 for (const cfg of layerConfigs) {
@@ -216,7 +219,7 @@ for (const cfg of layerConfigs) {
       const name = entry.labelMap?.[cell[cfg.labels.column]];
       const title = `<strong>${cfg.title}</strong>` +
         (band ? ` · ${band.label}` : "") +
-        (name ? `<br/>${name}` : "");
+        (name ? `<br/>${escapeHTML(name)}` : "");
       if (isCategorical) {
         const cat = cfg.categories.find((c) => c.v === Math.round(+v));
         // showCode defaults to true: show "<code> — <label>". When false, lead
@@ -224,7 +227,7 @@ for (const cfg of layerConfigs) {
         const text = cat
           ? (cfg.showCode === false ? cat.label : `${cat.v} — ${cat.label}`)
           : (+v).toFixed(0);
-        return `<strong>${cfg.title}</strong><br/>${text}`;
+        return `${title}<br/>${text}`;
       }
       return `${title}<br/>${(+v).toFixed(cfg.decimals ?? 2)}${cfg.valueSuffix ?? ""}`;
     },

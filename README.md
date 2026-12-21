@@ -22,6 +22,7 @@ Published at **https://iiasa.github.io/granular/**.
 ├── public/data/            # tiles (served as-is by Vite → copied to docs/)
 ├── scripts/
 │   ├── tile_raster.py      # TIF → EPSG:3035 → gridviz tiled-grid format
+│   ├── rasterize_fra.py    # FRA polygons (GeoPackage) → 1 km TIF for tile_raster.py
 │   └── requirements.txt
 └── .github/workflows/
     └── deploy.yml          # build + publish to GitHub Pages

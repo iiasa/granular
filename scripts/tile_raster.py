@@ -35,7 +35,8 @@ Examples:
         --out public/data/mobility
 
     # Economic diversity (FRA polygons rasterized by rasterize_fra.py to a
-    # 2-band TIF; mode keeps each coarse cell's HHI and FRA id consistent):
+    # 2-band TIF; mode keeps coarse cells on a valid HHI / FRA id, though each
+    # band is resampled independently):
     python scripts/tile_raster.py \
         --source /tmp/fra_hhi_1km.tif --columns hhi fra \
         --resolutions 1000 2000 5000 10000 \

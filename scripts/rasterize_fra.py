@@ -37,6 +37,7 @@ from rasterio.features import rasterize
 TARGET_CRS = "EPSG:3035"
 RES = 1000
 NODATA = -9999.0
+UNNAMED = "Unnamed area"
 
 
 def fix_mojibake(text: str) -> str:
@@ -44,6 +45,8 @@ def fix_mojibake(text: str) -> str:
     ("Å aÄ¾a" for "Šaľa"). Re-encode each char to its single byte (cp1252
     where it has one, Latin-1 for the five bytes cp1252 leaves undefined)
     and decode as UTF-8. Names that don't round-trip are returned as-is."""
+    if not isinstance(text, str):
+        return text
     try:
         raw = bytearray()
         for ch in text:
@@ -54,6 +57,15 @@ def fix_mojibake(text: str) -> str:
         return raw.decode("utf-8")
     except (UnicodeEncodeError, UnicodeDecodeError):
         return text
+
+
+def display_name(name) -> str:
+    """Tooltip name for an FRA. The source stores the literal string "None"
+    (or nothing) for FRAs that have no place name; show a neutral label
+    instead of "None (AT)"."""
+    if not isinstance(name, str) or name.strip() in ("", "None", "nan"):
+        return UNNAMED
+    return fix_mojibake(name.strip())
 
 
 def main() -> int:
@@ -104,7 +116,7 @@ def main() -> int:
     print(f"[ok] {args.out_tif}: {width}x{height}, "
           f"{int((hhi != NODATA).sum())} cells")
 
-    names = {int(r.idx): f"{fix_mojibake(r.name)} ({r.ms})"
+    names = {int(r.idx): f"{display_name(r.name)} ({r.ms})"
              for r in fra.itertuples()}
     Path(args.out_names).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out_names).write_text(

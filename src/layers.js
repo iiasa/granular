@@ -231,7 +231,8 @@ export const layers = [
     column: "hhi",
     // Tooltip leads with the FRA name: `column` holds the key into `url`'s JSON.
     labels: { column: "fra", url: "data/economic_diversity/fra_names.json" },
-    // 2nd–98th percentile of FRA values; values outside are clamped.
+    // ≈ 2nd–98th percentile of FRA values (0.032–0.082), rounded outward;
+    // values outside are clamped.
     valueDomain: [0.03, 0.09],
     // Reversed plasma (yellow = diverse -> purple = concentrated), matching
     // the dataset's own map.

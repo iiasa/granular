@@ -186,4 +186,69 @@ export const layers = [
     },
     defaultVisible: false,
   },
+  {
+    id: "tpri",
+    title: "Transport poverty risk",
+    subtitle: "High-resolution Transport Poverty Risk Index (TPRI), 2025 — Nordregio (GRANULAR, 2026)",
+    resolutions: [
+      { res: 10000, url: "data/tpri/10000m/" },
+      { res: 5000,  url: "data/tpri/5000m/" },
+      { res: 2000,  url: "data/tpri/2000m/" },
+      { res: 1000,  url: "data/tpri/1000m/" },
+    ],
+    column: "tpri",
+    // 2nd–98th percentile of the 1 km cells; values outside are clamped.
+    valueDomain: [0.4, 0.7],
+    // Sequential low -> high in blues, as in the dataset's own map.
+    palette: ["#eff3ff", "#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#084594"],
+    unit: "Transport poverty risk index (low – high)",
+    axisLabels: ["Low", "High"],
+    decimals: 3,
+    description:
+      "A high-resolution, spatially detailed and timely measure of transport " +
+      "poverty risk in Europe's rural areas, combining fuel and electricity " +
+      "costs, dependence on private motorised mobility, public-transport " +
+      "alternatives, accessibility and socio-economic vulnerability.",
+    resolutionLabel: "1 km cells · pyramid to 10 km",
+    source: {
+      label: "Tapia & Berbert (Nordregio) — GRANULAR (Zenodo 22129376)",
+      href: "https://zenodo.org/records/22129376",
+    },
+    defaultVisible: false,
+  },
+  {
+    id: "economic_diversity",
+    title: "Economic diversity",
+    subtitle: "OSM-based Herfindahl–Hirschman Index for Functional Rural Areas, May 2025 — Nordregio (GRANULAR, 2026)",
+    // FRA polygons rasterized onto the 1 km grid (scripts/rasterize_fra.py);
+    // each cell carries its FRA's HHI and an index into the name lookup.
+    resolutions: [
+      { res: 10000, url: "data/economic_diversity/10000m/" },
+      { res: 5000,  url: "data/economic_diversity/5000m/" },
+      { res: 2000,  url: "data/economic_diversity/2000m/" },
+      { res: 1000,  url: "data/economic_diversity/1000m/" },
+    ],
+    column: "hhi",
+    // Tooltip leads with the FRA name: `column` holds the key into `url`'s JSON.
+    labels: { column: "fra", url: "data/economic_diversity/fra_names.json" },
+    // 2nd–98th percentile of FRA values; values outside are clamped.
+    valueDomain: [0.03, 0.09],
+    // Reversed plasma (yellow = diverse -> purple = concentrated), matching
+    // the dataset's own map.
+    palette: ["#f0f921", "#fdb42f", "#f89540", "#e16462", "#b12a90", "#6a00a8", "#0d0887"],
+    unit: "Herfindahl–Hirschman Index (higher = less diverse)",
+    axisLabels: ["≤ 0.03 diverse", "≥ 0.09 concentrated"],
+    decimals: 3,
+    description:
+      "Business concentration in each Functional Rural Area (catchment of " +
+      "≥ 50,000 inhabitants within a 30–60 min drive), estimated from " +
+      "OpenStreetMap points of interest as of May 2025. Value shown is the " +
+      "mean of the model predictions (pred_hhi).",
+    resolutionLabel: "Functional Rural Areas on 1 km cells · pyramid to 10 km",
+    source: {
+      label: "Tapia et al. (Nordregio) — GRANULAR (Zenodo 22869057)",
+      href: "https://zenodo.org/records/22869057",
+    },
+    defaultVisible: false,
+  },
 ];

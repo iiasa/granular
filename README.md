@@ -89,6 +89,10 @@ committed so GitHub Pages can serve it directly from the branch.
      the legend card gets a slider that switches which column is drawn.
      `column` must be one of the `bands`. Tile them with
      `scripts/tile_raster.py --all-bands`, which emits `<column>01`, `<column>02`, ….
+   - `labels: { column, url }` — tooltip leads with a name looked up from a
+     JSON map at `url`, keyed by the cell's `column` value (e.g. the
+     Functional Rural Area of the economic-diversity layer, built by
+     `scripts/rasterize_fra.py`).
    - `axisLabels: ["Low", "High"]` — replace the numeric ends of a gradient.
    - `valueSuffix`, `decimals` — tooltip number formatting (default 2 decimals).
    - `description`, `resolutionLabel`, `source: { label, href }`,

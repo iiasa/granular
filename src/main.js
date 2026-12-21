@@ -211,9 +211,12 @@ for (const cfg of layerConfigs) {
       const v = cell[entry.column];
       if (v == null || Number.isNaN(+v)) return null;
       const band = cfg.bands?.find((b) => b.column === entry.column);
-      const title = band
+      // Optional per-cell name (e.g. the Functional Rural Area), looked up
+      // from cfg.labels once its JSON has loaded.
+      const name = entry.labelMap?.[cell[cfg.labels.column]];
+      const title = (band
         ? `<strong>${cfg.title}</strong> · ${band.label}`
-        : `<strong>${cfg.title}</strong>`;
+        : `<strong>${cfg.title}</strong>`) + (name ? `<br/>${name}` : "");
       if (isCategorical) {
         const cat = cfg.categories.find((c) => c.v === Math.round(+v));
         // showCode defaults to true: show "<code> — <label>". When false, lead
@@ -227,6 +230,12 @@ for (const cfg of layerConfigs) {
     },
   });
   state.set(cfg.id, entry);
+  if (cfg.labels) {
+    fetch(cfg.labels.url)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((m) => { entry.labelMap = m; })
+      .catch((e) => console.warn(`${cfg.id}: label lookup failed`, e));
+  }
 }
 
 // gridviz's hover lookup stops at the topmost visible layer, even where that

@@ -45,8 +45,6 @@ def fix_mojibake(text: str) -> str:
     ("Å aÄ¾a" for "Šaľa"). Re-encode each char to its single byte (cp1252
     where it has one, Latin-1 for the five bytes cp1252 leaves undefined)
     and decode as UTF-8. Names that don't round-trip are returned as-is."""
-    if not isinstance(text, str):
-        return text
     try:
         raw = bytearray()
         for ch in text:

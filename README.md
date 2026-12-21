@@ -22,6 +22,7 @@ Published at **https://iiasa.github.io/granular/**.
 ├── public/data/            # tiles (served as-is by Vite → copied to docs/)
 ├── scripts/
 │   ├── tile_raster.py      # TIF → EPSG:3035 → gridviz tiled-grid format
+│   ├── rasterize_fra.py    # FRA polygons (GeoPackage) → 1 km TIF for tile_raster.py
 │   └── requirements.txt
 └── .github/workflows/
     └── deploy.yml          # build + publish to GitHub Pages
@@ -89,6 +90,11 @@ committed so GitHub Pages can serve it directly from the branch.
      the legend card gets a slider that switches which column is drawn.
      `column` must be one of the `bands`. Tile them with
      `scripts/tile_raster.py --all-bands`, which emits `<column>01`, `<column>02`, ….
+     (`--columns a b …` instead names bands 1, 2, … explicitly.)
+   - `labels: { column, url }` — tooltip leads with a name looked up from a
+     JSON map at `url`, keyed by the cell's `column` value (e.g. the
+     Functional Rural Area of the economic-diversity layer, built by
+     `scripts/rasterize_fra.py`).
    - `axisLabels: ["Low", "High"]` — replace the numeric ends of a gradient.
    - `valueSuffix`, `decimals` — tooltip number formatting (default 2 decimals).
    - `description`, `resolutionLabel`, `source: { label, href }`,

@@ -3,7 +3,8 @@
 Originally written for the landscape-attractiveness layer; now parameterized so
 any raster can be tiled. Band 1 is emitted as a single column (--column) by
 default; with --all-bands every band becomes its own column, named
-<column>01, <column>02, ... (e.g. m01..m12 for a 12-band monthly raster).
+<column>01, <column>02, ... (e.g. m01..m12 for a 12-band monthly raster);
+with --columns a, b, ... bands 1, 2, ... get those names.
 Steps:
 
   1. (Optional) download the source GeoTIFF from Zenodo if no --source is given.
@@ -32,6 +33,15 @@ Examples:
         --resolutions 5000 10000 --all-bands \
         --column m --src-nodata auto \
         --out public/data/mobility
+
+    # Economic diversity (FRA polygons rasterized by rasterize_fra.py to a
+    # 2-band TIF; mode keeps coarse cells on a valid HHI / FRA id, though each
+    # band is resampled independently):
+    python scripts/tile_raster.py \
+        --source /tmp/fra_hhi_1km.tif --columns hhi fra \
+        --resolutions 1000 2000 5000 10000 \
+        --resampling mode --src-nodata auto \
+        --out public/data/economic_diversity
 """
 
 from __future__ import annotations
@@ -216,6 +226,10 @@ def main() -> int:
                     help="Tile every band of a multi-band source, one column "
                          "per band (<column>01, <column>02, ...). Default: "
                          "band 1 only.")
+    ap.add_argument("--columns", nargs="+", default=None, metavar="NAME",
+                    help="Name bands 1..n explicitly, one column each (e.g. "
+                         "--columns hhi fra for a 2-band source). Overrides "
+                         "--column/--all-bands.")
     ap.add_argument("--resampling", choices=list(RESAMPLING), default="average",
                     help="Resampling for reprojection and downsampling.")
     ap.add_argument("--src-nodata", type=_parse_src_nodata, default=-99.0,
@@ -246,7 +260,10 @@ def main() -> int:
 
     resampling = RESAMPLING[args.resampling]
 
-    if args.all_bands:
+    if args.columns:
+        bands = list(range(1, len(args.columns) + 1))
+        columns = args.columns
+    elif args.all_bands:
         with rasterio.open(src_tif) as src:
             count = src.count
         bands = list(range(1, count + 1))

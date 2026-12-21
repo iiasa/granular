@@ -172,6 +172,9 @@ const basemap = new BackgroundLayer({
   origin: [0, 6000000],
 });
 
+const escapeHTML = (t) => String(t).replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
 // Build a GridLayer per configured layer.
 const state = new Map();
 for (const cfg of layerConfigs) {
@@ -211,9 +214,12 @@ for (const cfg of layerConfigs) {
       const v = cell[entry.column];
       if (v == null || Number.isNaN(+v)) return null;
       const band = cfg.bands?.find((b) => b.column === entry.column);
-      const title = band
-        ? `<strong>${cfg.title}</strong> · ${band.label}`
-        : `<strong>${cfg.title}</strong>`;
+      // Optional per-cell name (e.g. the Functional Rural Area), looked up
+      // from cfg.labels once its JSON has loaded.
+      const name = entry.labelMap?.[cell[cfg.labels.column]];
+      const title = `<strong>${cfg.title}</strong>` +
+        (band ? ` · ${band.label}` : "") +
+        (name ? `<br/>${escapeHTML(name)}` : "");
       if (isCategorical) {
         const cat = cfg.categories.find((c) => c.v === Math.round(+v));
         // showCode defaults to true: show "<code> — <label>". When false, lead
@@ -221,12 +227,18 @@ for (const cfg of layerConfigs) {
         const text = cat
           ? (cfg.showCode === false ? cat.label : `${cat.v} — ${cat.label}`)
           : (+v).toFixed(0);
-        return `<strong>${cfg.title}</strong><br/>${text}`;
+        return `${title}<br/>${text}`;
       }
       return `${title}<br/>${(+v).toFixed(cfg.decimals ?? 2)}${cfg.valueSuffix ?? ""}`;
     },
   });
   state.set(cfg.id, entry);
+  if (cfg.labels) {
+    fetch(cfg.labels.url)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((m) => { entry.labelMap = m; })
+      .catch((e) => console.warn(`${cfg.id}: label lookup failed`, e));
+  }
 }
 
 // gridviz's hover lookup stops at the topmost visible layer, even where that
